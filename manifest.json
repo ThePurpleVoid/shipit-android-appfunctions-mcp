@@ -1,0 +1,206 @@
+{
+  "packageBase": "dev.shipit.androidappfunctionsmcp",
+  "summary": "A tasks app that exposes addTask and completeTask as AppFunctions (androidx.appfunctions 1.0.0). An on-screen test caller runs them through the platform AppFunctionManager, the same execute API an assistant uses, so the viewer sees what an agent sends and what the function actually receives.",
+  "breakDescription": "The broken flavor declares addTask(title: String, dueInDays: Int = 1). The generated metadata marks dueInDays optional, so a caller may leave it out, but the KSP-generated service always passes a value and the Kotlin default never runs. The omitted Int arrives as 0, so a task meant for tomorrow is silently saved as due today. completeTask throws a plain IllegalStateException for an unknown ID, which reaches the caller as AppFunctionAppUnknownException, and a blank title is accepted.",
+  "fixDescription": "The fixed flavor declares dueInDays: Int? = null and applies the default in the body (dueInDays ?: DEFAULT_DUE_IN_DAYS), documents that default in the KDoc the compiler copies into the metadata, throws AppFunctionInvalidArgumentException for a blank title and AppFunctionElementNotFoundException for an unknown ID with a message an agent can act on, and runs the work on Dispatchers.IO because platform calls start on the main thread.",
+  "reproduces": true,
+  "flows": {
+    "cap-list-functions": {
+      "variant": "broken",
+      "description": "Test caller lists the app's two AppFunctions as an agent sees them: the KDoc description and that dueInDays is optional.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Reset"
+        },
+        {
+          "tapText": "List functions"
+        },
+        {
+          "waitMs": 2000
+        }
+      ]
+    },
+    "cap-broken-default-ignored": {
+      "variant": "broken",
+      "description": "Calling addTask without dueInDays returns Success, but the new task shows 'due TODAY' and the call log shows the function received dueInDays=0, not the Kotlin default of 1.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Reset"
+        },
+        {
+          "tapText": "Call addTask, no dueInDays"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-broken-unknown-error": {
+      "variant": "broken",
+      "description": "completeTask(42) comes back as AppFunctionAppUnknownException, which tells an agent nothing; then a blank title is saved as a task.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Reset"
+        },
+        {
+          "tapText": "Call completeTask id 42"
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Call addTask, blank title"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-fixed-default-applied": {
+      "variant": "fixed",
+      "description": "Same call without dueInDays: the function receives dueInDays=null, applies its own default and the task shows 'due tomorrow'.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Reset"
+        },
+        {
+          "tapText": "Call addTask, no dueInDays"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-fixed-typed-errors": {
+      "variant": "fixed",
+      "description": "completeTask(42) returns AppFunctionElementNotFoundException with 'No task with ID 42. Ask the user which task.', and a blank title returns AppFunctionInvalidArgumentException; nothing bad is saved.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Reset"
+        },
+        {
+          "tapText": "Call completeTask id 42"
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Call addTask, blank title"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-adb-execute": {
+      "variant": "broken",
+      "description": "With the app open, the documented adb command 'cmd app_function execute-app-function' calls addTask with only a title; the app's call log shows the call arrive with dueInDays=0.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 3000
+        },
+        {
+          "tapText": "Reset"
+        },
+        {
+          "shell": "cmd app_function execute-app-function --package dev.shipit.androidappfunctionsmcp.broken --function 'dev.shipit.demo.BaseTaskAppFunctionService#addTask' --parameters '{\"title\": \"Ship the release\"}'"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    }
+  },
+  "snippets": {
+    "code-broken-kotlin-default": {
+      "description": "Broken: the optional parameter relies on a Kotlin default (= 1) that agent calls never use.",
+      "file": "app/src/broken/java/dev/shipit/demo/TaskFunctions.kt",
+      "startLine": 22,
+      "endLine": 31,
+      "highlight": [
+        25,
+        28
+      ]
+    },
+    "code-broken-plain-exception": {
+      "description": "Broken: an unknown ID throws a plain IllegalStateException, which the caller only sees as AppFunctionAppUnknownException.",
+      "file": "app/src/broken/java/dev/shipit/demo/TaskFunctions.kt",
+      "startLine": 39,
+      "endLine": 49,
+      "highlight": [
+        45
+      ]
+    },
+    "code-fixed-nullable-default": {
+      "description": "Fixed: dueInDays is nullable and the function applies its own default, off the main thread.",
+      "file": "app/src/fixed/java/dev/shipit/demo/TaskFunctions.kt",
+      "startLine": 29,
+      "endLine": 40,
+      "highlight": [
+        32,
+        33,
+        36
+      ]
+    },
+    "code-fixed-typed-exception": {
+      "description": "Fixed: an unknown ID throws AppFunctionElementNotFoundException with a message an agent can act on.",
+      "file": "app/src/fixed/java/dev/shipit/demo/TaskFunctions.kt",
+      "startLine": 52,
+      "endLine": 61,
+      "highlight": [
+        56,
+        57
+      ]
+    },
+    "code-test-caller": {
+      "description": "The test caller: build parameters from the function's metadata and run it through AppFunctionManager.executeAppFunction.",
+      "file": "app/src/main/java/dev/shipit/demo/TestCaller.kt",
+      "startLine": 51,
+      "endLine": 61,
+      "highlight": [
+        52,
+        60
+      ]
+    }
+  },
+  "notReproducible": [
+    "No AI assistant calls the app. Calling another app's AppFunctions needs the privileged EXECUTE_APP_FUNCTIONS permission, which Android grants only to authorized system assistants (developer.android.com/ai/appfunctions FAQ), and Gemini access is a Connected Apps Platform developer preview limited to listed testers. The demo uses an in-app test caller (same package, no permission needed) and the documented adb command instead. It is labeled on screen as 'Not an AI agent'.",
+    "CHECK at capture: that an omitted Int arrives as exactly 0. The docs say an omitted optional parameter arrives as null, 0, false or empty, and the generated dispatcher casts parameters[\"dueInDays\"] as Int, but this has not yet been run on an emulator.",
+    "CHECK at capture: the exact text of the broken completeTask error. The docs say uncaught exceptions reach the caller as AppFunctionAppUnknownException with the raw message; the panel shows whatever the platform returns.",
+    "CHECK at capture: whether functions index on an emulator image (API 36+) without the app_metadata manifest property. The guide lists it but does not document the XML format, so the demo leaves it out. If List functions shows 'No functions indexed yet' after waiting, this is the first thing to check.",
+    "The brief's 'Android 17' framing is not confirmed by the docs read so far: they say AppFunctions runs on Android 16 (API 36) and higher and needs compileSdk 37. The only Android 17 mention found is that access-level enforcement starts in Android 17.2. Research should confirm."
+  ]
+}
